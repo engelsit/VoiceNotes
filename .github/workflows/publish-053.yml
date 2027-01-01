@@ -1,0 +1,45 @@
+name: Assemble verified NoteFort 0.53
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release-staging/0.53/**'
+      - '.github/workflows/publish-053.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Reassemble and verify signed release and corresponding source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find release-staging/0.53 -type f -name 'apk.*' | wc -l)" = 2
+          test "$(find release-staging/0.53 -type f -name 'src.*' | wc -l)" = 5
+          test "$(python3 -c 'import json; print(json.load(open("updates.json"))["versionCode"])')" = 7
+          cat release-staging/0.53/apk.* > NoteFort-0.53.apk
+          cat release-staging/0.53/src.* > NoteFort-0.53-source.zip
+          printf '%s\n' '081248f7d317f711dcc0c3348bebeb03f9f227675ba61c57efd4bd1c612298c2  NoteFort-0.53.apk' '372b71734dde605a8acfd360d87a6d44d8b4f516906330df53f56d42d03ffd4a  NoteFort-0.53-source.zip' | sha256sum -c
+          test "$(stat -c '%s' NoteFort-0.53.apk)" = 9853555
+          test "$(stat -c '%s' NoteFort-0.53-source.zip)" = 26014219
+          unzip -tq NoteFort-0.53.apk
+          unzip -tq NoteFort-0.53-source.zip
+          mkdir -p models
+          origin="https://raw.githubusercontent.com/dkaraush/tinyasr/82df8aaa266baacd80f54f80459028dd24e55b31/models"
+          for model in en-ru-uk be kk-ky; do
+            curl -fLsS --retry 3 --max-time 150 "$origin/$model.tzf.gz" -o "models/$model.tzf.gz"
+          done
+          printf '%s\n' '5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53  models/en-ru-uk.tzf.gz' '550c75a2e67f7d9a8f9a294a30d174ea3d4e6823035ce7905581f034c406f744  models/be.tzf.gz' '8cebf29c2f128fbbeed46a93681f47303dc80d0418a723671ba56fe2c2da1f06  models/kk-ky.tzf.gz' | sha256sum -c
+          unzip -p NoteFort-0.53-source.zip third_party/tinyasr-v10/LICENSE > models/LICENSE-TinyASR.txt
+          cp release-staging/0.53/updates.json updates.json
+          cp release-staging/0.53/README.md README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add NoteFort-0.53.apk NoteFort-0.53-source.zip updates.json README.md models/en-ru-uk.tzf.gz models/be.tzf.gz models/kk-ky.tzf.gz models/LICENSE-TinyASR.txt
+          git rm -r release-staging/0.53
+          git commit -m "Publish verified NoteFort 0.53 APK, source and regional model packs"
+          git push origin HEAD:main
