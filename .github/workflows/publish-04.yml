@@ -1,0 +1,40 @@
+name: Assemble verified VoiceNotes 0.4
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release-staging/0.4/**'
+      - '.github/workflows/publish-04.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Reassemble and verify signed release and corresponding source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f release-staging/0.4/apk.000
+          test -f release-staging/0.4/src.000
+          test "$(find release-staging/0.4 -type f -name 'apk.*' | wc -l)" = 7
+          test "$(find release-staging/0.4 -type f -name 'src.*' | wc -l)" = 8
+          test "$(python3 -c 'import json; print(json.load(open("updates.json"))["versionCode"])')" = 3
+          cat release-staging/0.4/apk.* > VoiceNotes-0.4.apk
+          cat release-staging/0.4/src.* > VoiceNotes-0.4-source.zip
+          printf '%s\n' 'cff8b1e95ee5965f92bb7992feedd3bb57b16720d2da276723dd13714495f926  VoiceNotes-0.4.apk' 'fcfb7a07d80d10699c764b535aede44fad65197801bcd8ccebae1a6b7443ef37  VoiceNotes-0.4-source.zip' | sha256sum -c
+          test "$(stat -c '%s' VoiceNotes-0.4.apk)" = 35971887
+          test "$(stat -c '%s' VoiceNotes-0.4-source.zip)" = 43407875
+          unzip -tq VoiceNotes-0.4.apk
+          unzip -tq VoiceNotes-0.4-source.zip
+          cp release-staging/0.4/updates.json updates.json
+          cp release-staging/0.4/README.md README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VoiceNotes-0.4.apk VoiceNotes-0.4-source.zip updates.json README.md
+          git rm -r release-staging/0.4
+          git commit -m "Publish verified VoiceNotes 0.4 APK and corresponding GPL source"
+          git push origin HEAD:main
