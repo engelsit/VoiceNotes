@@ -1,0 +1,40 @@
+name: Assemble verified VoiceNotes 0.2
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release-staging/0.2/**'
+      - '.github/workflows/publish-02.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Reassemble signed release and corresponding source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f release-staging/0.2/apk.000
+          test -f release-staging/0.2/src.000
+          test "$(find release-staging/0.2 -type f -name 'apk.*' | wc -l)" = 7
+          test "$(find release-staging/0.2 -type f -name 'src.*' | wc -l)" = 8
+          cat release-staging/0.2/apk.* > VoiceNotes-0.2.apk
+          cat release-staging/0.2/src.* > VoiceNotes-0.2-source.zip
+          printf '%s\n' '606bc339a2e28a0d809cbc72c46f55d53f16d5e184a7bc9fad954f0168ee415b  VoiceNotes-0.2.apk' 'f55222c0c80c31efb3fe26307f382221a3da1e83ecbc065cbe077e44f1b0d1e8  VoiceNotes-0.2-source.zip' | sha256sum -c
+          test "$(stat -c '%s' VoiceNotes-0.2.apk)" = 35926831
+          test "$(stat -c '%s' VoiceNotes-0.2-source.zip)" = 43350606
+          unzip -tq VoiceNotes-0.2.apk
+          unzip -tq VoiceNotes-0.2-source.zip
+          cp release-staging/0.2/updates.json updates.json
+          cp release-staging/0.2/README.md README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VoiceNotes-0.2.apk VoiceNotes-0.2-source.zip updates.json README.md
+          git rm -r release-staging/0.2
+          git commit -m "Publish verified VoiceNotes 0.2 APK and corresponding GPL source"
+          git push origin HEAD:main
